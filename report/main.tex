@@ -1,0 +1,277 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\graphicspath{{./}{figures/}{images/}{figs/}}
+\DeclareGraphicsExtensions{.jpg,.jpeg,.JPG,.JPEG,.png,.pdf}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125em X}}
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+\begin{document}
+\title{Machine Learning for Business Applications:\\Project Report on Daily Water-Supply Forecasting}
+
+\author{\IEEEauthorblockN{Krishanu Biswas (B2026079), Chirag Majumder (B2026070), Ayush Bachheti (B2026069)}
+\IEEEauthorblockA{Goa Institute of Management\\
+Big Data Analytics\\
+krishanu.biswas2026b@gim.ac.in; chirag.majumder2026b@gim.ac.in; ayush.bachheti2026b@gim.ac.in}}
+
+\maketitle
+
+\begin{abstract}
+We compare Linear Regression, Random Forest and Histogram Gradient Boosting for one-day-ahead forecasts of daily treated-water supply in 35 Indian Urban Local Bodies (ULBs). The target, \texttt{demand\_mld}, is the volume leaving a bulk outlet, so it is a supply-based proxy for demand, not unconstrained customer need. The 76{,}720 rows span 2020--2025. Models are fitted on 2020--2023, selected on 2024 and tested once on 2025 (12{,}715 rows). Gradient Boosting has the lowest test MAE (32.99~MLD, 4.5\% of mean supply) and Random Forest the lowest RMSE (99.46~MLD); block-bootstrap intervals show both beat Linear Regression, last-value persistence and a 7-day seasonal-naive baseline, but not each other. Error concentrates in the peak season (monthly MAE 50~MLD in July, 24~MLD in January) and in isolated one-day spikes: 73 labelled rows exceed twice their trailing 28-day mean, among them the largest Delhi record (12{,}017.64~MLD), whose production and per-capita fields conflict with it. That record stays in the primary results beside a model-independent sensitivity analysis, and 90\% split-conformal intervals reach 89.8\% coverage. Data construction and reuse terms are undocumented, so results are exploratory.
+\end{abstract}
+
+\begin{IEEEkeywords}
+water supply, demand proxy, regression, time-series evaluation, urban utilities, reproducibility
+\end{IEEEkeywords}
+
+%% ------------------------------------------------------------
+\section{Introduction}
+A utility that can anticipate tomorrow's treated-water volume can schedule treatment, pumping and storage with less slack. Underestimating a peak can leave capacity short, and overestimation wastes energy. This project forecasts daily treated-water supply, one day ahead, for ULBs of very different size and seasonal pattern.
+
+The target \texttt{demand\_mld} is recorded in megalitres per day (MLD) at the bulk outlet meter. It is treated water entering the network, not metered consumption, and it cannot reveal unmet demand where supply is rationed. We therefore read the target as a demand proxy.
+
+\subsection{Scope and Objectives}
+We aim to (1) define and audit the target and dataset, (2) build a leakage-conscious rolling one-day-ahead pipeline, (3) compare Linear Regression, Random Forest and Histogram Gradient Boosting against simple baselines, (4) describe errors by ULB, demand level, season and day type, and (5) make the run traceable. The contribution is an applied, reproducible comparison; no novel algorithm is claimed.
+
+\subsection{Relevance and Significance}
+The forecast serves a planner who, at the end of day $t$, needs expected supply for day $t+1$, so only information available then is used.
+
+No utility tolerance or cost curve was supplied, so we do not convert error into money or health impact. We instead report error relative to volume and against illustrative tolerances: Gradient Boosting's weighted absolute percentage error is 4.5\%, 93.5\% of ULB-days fall within $\pm10\%$ of the observed value and 2.0\% are under-predicted by more than 10\%. That last share is 11.6\% on the highest-volume days, where a shortage matters most (Section~\ref{sec:band}).
+
+%% ------------------------------------------------------------
+\section{Submission Requirements}
+This report follows the IEEE conference template and section order within the six-page limit, references included. Code and data go through the public project link in Section~\ref{sec:repro}, the AI-use statement is in Section~\ref{sec:ai}, and individual reflections are submitted separately \todo{confirm}.
+
+%% ------------------------------------------------------------
+\section{Related Work}
+Reviews of urban water-demand forecasting survey the methods in use \cite{donkor}, assess short-term tools \cite{niknam} and pool published results in a meta-regression \cite{sebri}. Earlier comparisons covered regression, ARIMA and neural networks \cite{adamowski,ghiassi,odan,ristow}. Much machine-learning work targets hourly horizons \cite{herrera,chen,smolak}. Closer to our setting, tree ensembles have been used for short-term \cite{liu} and mid-term \cite{michal} demand, gradient boosting has been studied across spatial scales \cite{xeno}, and Random Forest and XGBoost were compared on Telangana water-management data \cite{mahajan}. Probabilistic work uses wavelet models \cite{rezaali}, quantile regression \cite{papa} and conformal prediction \cite{iwakin}; graph networks have also been applied \cite{zanfei}. Other water studies predict leaks \cite{wu}, water level \cite{nguyen} or household use \cite{arsene}.
+
+These studies differ in region, target, horizon and evaluation period, so their scores are not benchmarks for ours; the forecasting literature also favours testing on later data over random splits \cite{tashman}. Our gap is an auditable later-year comparison of established regressors on a multi-ULB panel, with persistence baselines, error analysis by location, demand range and season, and interval forecasts \cite{papa,iwakin}.
+
+%% ------------------------------------------------------------
+\section{Methodology}
+\subsection{Data}\label{sec:data}
+The supplied CSV \cite{dataset} has 76{,}720 daily records for 35 ULBs in 20 states, from 1 January 2020 to 31 December 2025. Of these, 312 lack a target, leaving 76{,}408 labelled rows: 50{,}933 for training (2020--2023; mean 661.9, maximum 10{,}461.4~MLD), 12{,}760 for validation (2024; mean 711.9) and 12{,}715 for testing (2025; mean 732.4, standard deviation 1{,}008.3, maximum 12{,}017.6). All 35 ULBs appear in every partition. The split preserves time order, but every ULB is seen in training, so we measure later days for known locations, not transfer to a new town.
+
+The generation procedure, the origin of each column (observed, calculated or simulated) and the reuse terms are not documented, and a licence cannot be inferred from team ownership. A data dictionary and a generation record are needed for open release, so we treat all findings as exploratory.
+
+\subsection{Preprocessing and Feature Design}
+Rows are ordered by date within each ULB. The 22 predictors are calendar fields (year, month, day of year, weekday, weekend and holiday flags, festival name, sine/cosine encodings), location attributes (ULB, state, region, climate zone, latitude, longitude) and past targets: lags of 1, 7 and 28 days and trailing means over 7 and 28 days computed only through the previous day. Lags use earlier labelled observations of the same ULB, so the 1-day lag is missing for 345 rows. Missing predictors are imputed in a pipeline fitted on training rows. Testing is rolling: after each day the observed target enters later lags. It is not a recursive multi-day forecast.
+
+Same-day treated production, per-capita supply, weather and operational events are excluded. Treated production is measured next to the target and per-capita supply is computed from the target and population, so using either would leak information or be circular; weather and operations were left out because their availability at forecast time is unclear.
+
+\subsection{Models and Techniques}
+Linear Regression is the low-complexity reference. Random Forest uses 300 trees with minimum leaf size two. Histogram Gradient Boosting uses 300 iterations, learning rate 0.05, at most 31 leaves and L2 regularisation 1.0; the seed is 42. All learned models are fitted on 2020--2023, the 2024 validation MAE selects the model, and 2025 is used once for the final comparison.
+
+Five baselines use the same test rows: the training mean; a 7-day seasonal-naive rule (same ULB seven days earlier, falling back to the previous day, then the training mean); last-value persistence (previous day's target, training mean for 60 rows without one); and per-ULB and per-ULB-by-month means from 2020--2023.
+
+\subsection{Evaluation Metrics}
+For observed values $y_i$ and predictions $\hat y_i$ over $n$ cases we report
+\begin{equation}
+\mathrm{MAE}=\frac{1}{n}\sum_{i=1}^{n}\left|y_i-\hat y_i\right|,\quad
+\mathrm{RMSE}=\sqrt{\frac{1}{n}\sum_{i=1}^{n}\left(y_i-\hat y_i\right)^2}.
+\label{eq:metrics}
+\end{equation}
+$R^2$ compares predictions with a constant-mean reference and can be negative for subgroups. We add the weighted absolute percentage error (WAPE) to put large and small ULBs on one scale. Every model is scored on the same 12{,}715 rows, matched by ULB and date.
+
+Daily errors within a ULB are autocorrelated and all ULBs share each date, so ordinary standard errors would be too narrow. For differences between models we resample whole dates (all ULBs of a date together) in contiguous 14-day blocks, 4{,}000 draws, seed 42, and report 95\% percentile intervals; blocks of 7 and 28 days serve as a check. For prediction intervals we calibrate on 2024 by split-conformal prediction: the score is $|y-\hat y|/m$ with $m$ the trailing 28-day mean known at forecast time, and the interval is $\hat y\pm q\,m$ with $q$ the finite-sample 90\% quantile.
+
+%% ------------------------------------------------------------
+\section{Results}
+All numbers come from one saved run (2026-10-31, 14:51:59~UTC; input SHA-256 beginning \texttt{90e6899a}).
+
+\subsection{Model Comparison and Baselines}
+Gradient Boosting had the lowest validation MAE (29.56~MLD) and is the validation-selected model. On the test set (Table~\ref{tab:main}) it also has the lowest MAE; Random Forest has the lowest RMSE, with Linear Regression 0.01~MLD behind. Last-value persistence (MAE 36.56) is the strongest simple baseline, ahead of seasonal-naive (41.77); per-ULB means are far weaker (74--77), so the signal is mostly the recent level, not a ULB's long-run average. Gradient Boosting lowers MAE by 9.8\% against last-value, 21.0\% against seasonal-naive and 7.9\% against Linear Regression.
+
+\begin{table}[!t]
+\caption{2025 test-set performance (n = 12,715; errors in MLD)}\label{tab:main}
+\centering\footnotesize
+\begin{tabular}{@{}lrcrr@{}}
+\toprule
+Model & MAE & MAE 95\% CI & RMSE & $R^2$\\
+\midrule
+Gradient Boosting & 32.99 & 29.7--37.0 & 100.00 & 0.9902\\
+Random Forest & 33.21 & 30.2--36.6 & 99.46 & 0.9903\\
+Linear Regression & 35.81 & 32.5--39.8 & 99.47 & 0.9903\\
+Last value (lag 1) & 36.56 & 32.7--41.0 & 123.55 & 0.9847\\
+7-day seasonal naive & 41.77 & 38.8--45.5 & 128.57 & 0.9837\\
+Per-ULB $\times$ month mean & 74.08 & 71.3--77.4 & 154.41 & 0.9774\\
+Training mean & 629.05 & -- & 1{,}010.73 & $-$0.0049\\
+\bottomrule
+\end{tabular}
+\\[1pt]{\scriptsize 14-day block bootstrap over dates. Per-ULB mean (MAE 76.58, RMSE 170.23) omitted.}
+\end{table}
+
+The paired block bootstrap shows what the data support. Gradient Boosting beats Linear Regression ($-2.83$~MLD, interval $-3.82$ to $-1.74$), last-value ($-3.51$; $-5.30$ to $-1.69$) and seasonal-naive ($-8.78$; $-10.62$ to $-6.90$), but not Random Forest ($-0.09$; $-0.81$ to $0.66$), which itself beats Linear Regression by 2.74~MLD. Blocks of 7 and 28 days agree. RMSE intervals of the three regressors overlap almost entirely (71.3--135.7 for Gradient Boosting) because a few rows dominate squared error (Section~\ref{sec:spike}). We therefore treat the two tree models as tied and name no overall winner.
+
+\subsection{Errors by Demand Level}\label{sec:band}
+Error rises with volume (Table~\ref{tab:band}, Fig.~\ref{fig:band}). Gradient Boosting's MAE grows from 6.63~MLD for 4{,}596 rows below 250~MLD to 360.45~MLD for the 146 rows at or above 5{,}000~MLD, whose $R^2$ is $-0.347$. Against the lower edge of each band, mean relative error is at most 7.5\%, 10.6\% and 7.2\% in the three upper bands, so part of the absolute error reflects volume. The tail still matters: 11.6\% of the highest-volume rows are under-predicted by more than 10\%, and no learned model clearly beats persistence there (MAE 306.3 last-value, 322.6 Random Forest, 331.1 seasonal-naive, 360.5 Gradient Boosting). Bands use observed targets, unknown at forecast time, and the 5\% and 10\% tolerances are illustrative, not utility values.
+
+\begin{table}[!t]
+\caption{Gradient Boosting error by observed-demand band, 2025}\label{tab:band}
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Band (MLD) & $n$ & MAE & RMSE & $\pm10\%$ & $<-10\%$\\
+\midrule
+$<250$ & 4{,}596 & 6.63 & 9.60 & 92.8\% & 0.7\%\\
+250--999 & 5{,}832 & 18.71 & 30.80 & 94.4\% & 1.9\%\\
+1{,}000--4{,}999 & 2{,}141 & 106.13 & 157.54 & 92.6\% & 4.8\%\\
+$\ge5{,}000$ & 146 & 360.45 & 682.80 & 88.4\% & 11.6\%\\
+\midrule
+All rows & 12{,}715 & 32.99 & 100.00 & 93.5\% & 2.0\%\\
+\bottomrule
+\end{tabular}\\[1pt]{\scriptsize $\pm10\%$: share within 10\% of observed; $<-10\%$: share under-predicted by more than 10\%.}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{figA_band_scatter}
+\caption{2025 test errors. (a) Gradient Boosting MAE and RMSE by observed-demand band; (b) MAE of three regressors and two baselines (log axis); (c) observed versus Gradient Boosting predicted supply (log axes; dashed line marks perfect prediction, cross is the Delhi maximum).}\label{fig:band}
+\end{figure*}
+
+\subsection{Errors by ULB, Region and Day Type}
+ULB-level error spans two orders of magnitude (Fig.~\ref{fig:ulb}c). Delhi (242.52~MLD), Mumbai (159.05) and Kolkata (116.26) have the largest MAE and Panaji the smallest (1.84), mostly because of scale: the rank correlation between ULB MAE and mean 2025 supply is 0.99, and WAPE is far more even, from 3.2\% (Jodhpur, Hubballi-Dharwad) to 7.8\% (Panaji), median 4.2\%. Gradient Boosting beats seasonal-naive in 34 of 35 ULBs (not Panaji) and under-predicts on average in 20, most strongly in the biggest cities (Fig.~\ref{fig:ulb}d). WAPE is similar across the six regions (4.3--4.8\%) and across weekdays (4.5\%), weekends (4.7\%) and the 350 holiday rows (4.0\%).
+
+\subsection{Seasonal Pattern}
+Monthly MAE rises from 23.9~MLD in January to 50.1~MLD in July (Fig.~\ref{fig:ulb}b); from June to September it averages 44.8~MLD against 27.1~MLD in other months. Gradient Boosting under-predicts the monthly total in every month, by 0.7\% (February) to 3.4\% (August) and by 1.7\% over the year (mean signed error $-12.2$~MLD). The shortfall is largest in high-supply months (Fig.~\ref{fig:ulb}a).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{figB_monthly_ulb}
+\caption{2025 Gradient Boosting results. (a) Monthly total supply, actual versus predicted; (b) monthly MAE (dotted line: annual MAE); (c) MAE and (d) mean signed error for the ten ULBs with the largest MAE (negative means under-prediction).}\label{fig:ulb}
+\end{figure*}
+
+\subsection{Isolated Spikes and the Maximum Delhi Record}\label{sec:spike}
+The largest target is Delhi on 27 September 2025: 12{,}017.644~MLD. Gradient Boosting predicts 5{,}081.556~MLD, an underprediction of 6{,}936.088~MLD (57.72\%). The same row records treated production of 5{,}556.64~MLD, so the target is 2.16 times production, and per-capita supply of 225.5~LPCD, whereas the target and population imply 557.24~LPCD. The fields conflict, but without a generation log the row cannot be called invalid, so it stays in the primary results. Excluding it only as a labelled sensitivity analysis changes Gradient Boosting's MAE from 32.99 to 32.44~MLD and its RMSE from 100.00 to 78.85~MLD; the row supplies 1.7\% of the absolute but 38\% of the squared test error.
+
+The data show this row is not alone. We flag a row when its target exceeds 1.5 times the mean of the preceding 28 days, a rule independent of any model's error. It flags 104 of 76{,}163 rows (0.14\%), 73 of them above twice that mean; none falls below half. They occur in all splits (65, 17 and 22 rows) and every month, at most three per ULB above twice the mean, and the next day's target is only 0.37--0.52 times the spike, so these are one-day events. The Delhi record, at 2.32 times its trailing mean, lies inside this range; only provenance can say whether they are entry errors, unit problems or generated anomalies.
+
+The 22 flagged test rows have a Gradient Boosting MAE of 821.9~MLD against 31.6~MLD for the rest and supply 4.3\% of absolute error; the day after a spike, when the lags are contaminated, has an MAE of 119.7~MLD. Dropping the flagged rows and the following days (44 rows) as a sensitivity analysis gives MAE/RMSE of 31.47/71.95 for Gradient Boosting, 31.67/71.14 for Random Forest, 34.17/69.32 for Linear Regression, 33.82/75.33 for last-value and 40.50/110.25 for seasonal-naive. The MAE ordering of the regressors is unchanged, RMSE falls by 28--30\% and Linear Regression becomes the lowest-RMSE model, and last-value passes Linear Regression in MAE. Spikes thus explain much of the tail error and the RMSE ranking but not the gap to the baselines, and argue for robust lag features.
+
+\subsection{Prediction Intervals}
+Split-conformal calibration on 2024 gives $q=0.0847$, an interval of $\pm8.5\%$ of the trailing 28-day mean. On 2025 the nominal 90\% interval covers 89.8\% of rows, with mean width 124~MLD (median 17\% of the observed value). Coverage is uneven: 90.1\% and 91.1\% in the two lowest bands, 86.5\% for 1{,}000--4{,}999~MLD and 78.1\% for the top band; 72.7\% in July and 79.3\% in August against 94--95\% in January and November; and 70.1\% to 97.0\% across ULBs. Intervals are right on average but under-cover in the peak season and for large ULBs.
+
+%% ------------------------------------------------------------
+\section{Discussion}
+Learned models cut error by about 95\% relative to the training mean, and against persistence the gains are smaller but supported (9.8\% over last-value, 21.0\% over seasonal-naive, intervals excluding zero). Among regressors the evidence is thinner: the two tree models are tied and Linear Regression is about 8\% behind.
+
+Three weaknesses stand out. Errors and negative bias peak from June to September, where the intervals also under-cover, suggesting season-aware features or calibration. The highest-volume tail is under-predicted by more than 10\% in 11.6\% of rows, and persistence is competitive there. Isolated spikes feed into lag features and degrade the next day; source confirmation is needed before any correction, and we report primary and sensitivity results instead of silently dropping rows.
+
+The target is delivered treated supply, not unconstrained demand, and the one-day rolling protocol supports no multi-day claim. Before operational use the team should document data construction and rights, confirm the flagged rows, compare errors with utility tolerances and test longer horizons.
+
+\subsection{Robustness and External Validity}
+The temporal split suits a forecasting task better than a random split, but all ULBs are in training, so transfer to a new city is untested, and the ranking should not be generalised beyond this dataset, feature set and one test year. Some results are robust: the MAE ordering of the regressors holds with and without the spike rows, the tie of the top two holds for 7-, 14- and 28-day blocks, and the gap to the baselines persists after exclusion. The RMSE ranking is not robust; it changes when 44 rows are removed. Future work should add repeated rolling-origin splits, defined before inspecting test scores.
+
+%% ------------------------------------------------------------
+\section{Project Performance Metrics}
+This section reports test-run performance (12{,}715 labelled rows; MAE and RMSE in MLD). These are project metrics, not course rubric marks.
+
+\begin{table*}[!t]
+\caption{Project performance metrics on the 2025 test set}\label{tab:metrics}
+\centering\footnotesize
+\begin{tabular}{@{}p{3.7cm}p{2.6cm}p{10.3cm}@{}}
+\toprule
+Metric & Result & Interpretation\\
+\midrule
+Gradient Boosting MAE & 32.99 MLD & Lowest MAE of the regressors; WAPE 4.5\%; median absolute error 10.4 MLD.\\
+Random Forest MAE / RMSE & 33.21 / 99.46 MLD & Tied with Gradient Boosting on MAE; lowest RMSE (Linear Regression 99.47).\\
+Last-value / seasonal-naive MAE & 36.56 / 41.77 MLD & Gradient Boosting gains 3.51 (1.69--5.30) and 8.78 MLD (6.90--10.62).\\
+Gradient Boosting $R^2$ & 0.9902 & Overall fit; not uniform across cities, seasons or demand levels.\\
+Within $\pm10\%$ / under $>10\%$ & 93.5\% / 2.0\% & Illustrative tolerances; 11.6\% under-predicted in the top band.\\
+High-volume MAE & 360.45 MLD & 146 rows at or above 5,000 MLD; $R^2=-0.347$; last-value 306.3 MLD.\\
+Delhi maximum-target error & 6{,}936.09 MLD & 27 Sep 2025: 12,017.64 actual, 5,081.56 predicted (57.72\% under); kept pending verification.\\
+90\% conformal interval & 89.8\% coverage & Mean width 124 MLD; coverage 78.1\% in the top band and 72.7\% in July.\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+%% ------------------------------------------------------------
+\section{Prompts to Enhance the MLBA Project or Paper}
+Each project prompt is answered with evidence in the report.
+\begin{itemize}
+\item \textbf{Relevance.} Next-day planning with a one-day lead time; on illustrative thresholds 2.0\% of ULB-days are under-predicted by over 10\% (11.6\% on the highest-volume days). The real tolerance is the utility's.
+\item \textbf{Significance.} Absolute error is largest in the biggest cities (Delhi 242.5~MLD) but WAPE is 3.2--7.8\% across ULBs; costing high-volume days needs data not supplied.
+\item \textbf{Originality.} A leakage-controlled rolling protocol, uncertainty-aware comparison and a model-independent spike audit; no new algorithm.
+\item \textbf{Achievement.} Every table and figure comes from one saved run, with all models scored on the same 12,715 rows.
+\item \textbf{Writing.} Results state sample, metric, unit and limitation; facts (Section~V) are kept apart from interpretation (Section~VI).
+\item \textbf{Reproducibility.} Run metadata records input hash, seed and versions; code link and data-access route are in Section~XI; data construction and rights remain open.
+\item \textbf{Technical quality.} One-day rolling forecasting is the intended use; conformal intervals, a per-ULB baseline and a data-only audit of the Delhi row were added.
+\item \textbf{Responsible use.} AI assistance is disclosed in Section~XI-A; no similarity-checker percentage is claimed.
+\end{itemize}
+
+%% ------------------------------------------------------------
+\section{Literature Review and Bibliography Guidelines}
+\subsection{Conducting a Literature Review}
+The review separates ULB supply prediction, finer-scale demand forecasting, probabilistic forecasting, leakage detection and water-level or household studies. For each paper we note target, scale, horizon and method: for example, short-term \cite{liu} and mid-term \cite{michal} demand with machine learning, multi-scale demand with gradient boosting \cite{xeno}, hourly urban demand \cite{herrera}, and probabilistic demand by quantile regression \cite{papa} and conformal prediction \cite{iwakin}. Validation designs differ and were not harmonised.
+
+\subsection{Creating an IEEE-Format Bibliography}
+References are numbered by first citation and give authors, title, venue, year, pages and DOI as supplied by the team, to be confirmed against publisher records before submission. The dataset is documented separately in \cite{dataset}; its generation method and reuse terms are not documented, and no repository URL or licence is invented.
+
+%% ------------------------------------------------------------
+\section{Basic \LaTeX\ Formatting Examples}
+\subsection{Table Example}
+Table~\ref{tab:main} is a compact IEEE table with the caption above, a label, units in the caption and one row per model.
+
+\subsection{Math Equation Example}
+Besides (\ref{eq:metrics}), the report uses
+\begin{equation}
+R^2=1-\frac{\sum_i(y_i-\hat y_i)^2}{\sum_i(y_i-\bar y)^2},\quad
+\mathrm{WAPE}=\frac{\sum_i|y_i-\hat y_i|}{\sum_i y_i},
+\label{eq:r2}
+\end{equation}
+where $y_i$ is observed supply, $\hat y_i$ the prediction, $\bar y$ the test mean and $n$ the number of labelled rows.
+
+\subsection{List Example}
+The run (i) loads the CSV and checks keys and missing targets, (ii) builds past-only lags, (iii) fits the regressors on 2020--2023, (iv) scores them and the baselines on 2024 and 2025, (v) saves predictions, metrics and figures, and (vi) runs the supplementary script for intervals and the spike audit.
+
+\subsection{Figure Example}
+Figures~\ref{fig:band} and~\ref{fig:ulb} show error by demand band, observed versus predicted supply, the monthly pattern and error by ULB. 
+
+%% ------------------------------------------------------------
+\section{Reproducibility}\label{sec:repro}
+The project files include \texttt{trainmodel.py}, a notebook runner, \texttt{requirements.txt}, a README, a provenance note, run metadata, predictions, metric and subgroup tables, sensitivity output, figures and \texttt{supplementary\_analysis.py}, which regenerates the statistics in Tables~\ref{tab:main}--\ref{tab:band} and Figures~\ref{fig:band}--\ref{fig:ulb} from the saved predictions. Run metadata records the input SHA-256, Python 3.12, pandas 3.0, scikit-learn 1.9, seed 42, split counts and model parameters.
+
+To reproduce, place the authorised CSV beside the script, install the pinned dependencies and run \texttt{python trainmodel.py} then \texttt{python supplementary\_analysis.py}. Public project link: \todo{ADD PUBLIC REPOSITORY URL}. Data-access steps: \todo{STATE PERMITTED ACCESS ROUTE FOR THE CSV}. Raw and cleaned data are not redistributed until their construction and reuse rights are documented.
+
+\subsection{AI Use Declaration}\label{sec:ai}
+ChatGPT (Codex) was used to draft parts of the data-parsing, modelling and plotting code and an earlier draft of this report. Claude (Anthropic) was used to revise the report text and to write the supplementary analysis script after the second review. The authors defined the problem and scope, reviewed and ran all code, verified the results against the source data and saved run outputs, and are responsible for the final content.
+
+%% ------------------------------------------------------------
+\section{Conclusion}
+On 12{,}715 held-out 2025 rows across 35 ULBs, Gradient Boosting reaches the lowest MAE (32.99~MLD) and Random Forest the lowest RMSE (99.46~MLD), and the two are statistically tied. Both beat Linear Regression, last-value persistence and a 7-day seasonal-naive baseline in MAE, by 8--21\%. Errors average 4.5\% of supply but concentrate in the peak months, the highest-volume rows and isolated one-day spikes, one of which is the unresolved Delhi record. Past supply thus supports an exploratory one-day prediction on this dataset, but the results do not establish unconstrained demand forecasting or operational readiness; documented provenance, verified spike handling, utility-specific criteria, season-aware intervals and longer-horizon tests are needed first.
+
+\section{Acknowledgment}
+The authors thank Goa Institute of Management and Dr.\ Suman Sanyal for project guidance, and acknowledge the team members who prepared and analysed the project dataset.
+\begin{thebibliography}{00}
+\bibitem{donkor} E. A. Donkor, T. A. Mazzuchi, R. Soyer, and J. A. Roberson, ``Urban Water Demand Forecasting: Review of Methods and Models, \emph{J. Water Resour. Plann. Manage.}, vol. 140, no. 2, pp. 146--159, 2014, doi: 10.1061/(ASCE)WR.1943-5452.0000314.
+\bibitem{niknam} A. Niknam, H. Khademi Zare, H. Hosseininasab, A. Mostafaeipour, and M. Herrera, ``A critical review of short-term water demand forecasting tools---What method should I use? \emph{Sustainability}, vol. 14, no. 9, Art. no. 5412, 2022, doi: 10.3390/su14095412.
+\bibitem{sebri} M. Sebri, ``Forecasting Urban Water Demand: A Meta-Regression Analysis, \emph{J. Environ. Manage.}, vol. 183, pt. 3, pp. 777--785, 2016, doi: 10.1016/j.jenvman.2016.09.032.
+\bibitem{adamowski} J. Adamowski, H. Fung Chan, S. O. Prasher, B. Ozga-Zielinski, and A. Sliusarieva, ``Comparison of multiple linear and nonlinear regression, autoregressive integrated moving average, artificial neural network, and wavelet artificial neural network methods for urban water demand forecasting in Montreal, Canada, \emph{Water Resour. Res.}, vol. 48, Art. no. W01528, 2012, doi: 10.1029/2010WR009945.
+\bibitem{ghiassi} M. Ghiassi, D. K. Zimbra, and H. Saidane, ``Urban Water Demand Forecasting with a Dynamic Artificial Neural Network Model, \emph{J. Water Resour. Plann. Manage.}, vol. 134, no. 2, pp. 138--146, 2008, doi: 10.1061/(ASCE)0733-9496(2008)134:2(138).
+\bibitem{odan} F. K. Odan and L. F. R. Reis, ``Hybrid Water Demand Forecasting Model Associating Artificial Neural Network with Fourier Series, \emph{J. Water Resour. Plann. Manage.}, vol. 138, no. 3, pp. 245--256, 2012, doi: 10.1061/(ASCE)WR.1943-5452.0000177.
+\bibitem{ristow} D. C. M. Ristow, E. Henning, A. Kalbusch, and C. E. Petersen, ``Models for Forecasting Water Demand Using Time Series Analysis: A Case Study in Southern Brazil, \emph{J. Water Sanit. Hyg. Dev.}, vol. 11, no. 2, pp. 231--240, 2021, doi: 10.2166/washdev.2021.208.
+\bibitem{herrera} M. Herrera, L. Torgo, J. Izquierdo, and R. P{\'e}rez-Garc{\'\i}a, ``Predictive Models for Forecasting Hourly Urban Water Demand, \emph{J. Hydrol.}, vol. 387, nos. 1--2, pp. 141--150, 2010, doi: 10.1016/j.jhydrol.2010.04.005.
+\bibitem{chen} J. Chen and D. L. Boccelli, ``Forecasting Hourly Water Demands with Seasonal Autoregressive Models for Real-Time Application, \emph{Water Resour. Res.}, vol. 54, no. 2, pp. 879--894, 2018, doi: 10.1002/2017WR022007.
+\bibitem{smolak} K. Smo{\l}ak, B. Kasieczka, W. Fialkiewicz, W. Rohm, K. Si{\l}a-Nowicka, and K. Kopa{\'n}czyk, ``Applying Human Mobility and Water Consumption Data for Short-Term Water Demand Forecasting Using Classical and Machine Learning Models, \emph{Urban Water J.}, vol. 17, no. 1, pp. 32--42, 2020, doi: 10.1080/1573062X.2020.1734947.
+\bibitem{liu} G. Liu, D. Savic, and G. Fu, ``Short-term water demand forecasting using data-centric machine learning approaches, \emph{J. Hydroinformatics}, vol. 25, no. 3, pp. 895--910, 2023, doi: 10.2166/hydro.2023.163.
+\bibitem{michal} C. Michalopoulos, P. Dimas, P. Kossieris, N. Pelekanos, and C. Makropoulos, ``A large-scale evaluation of machine learning algorithms in mid-term water demand forecasting, \emph{Water Pract. Technol.}, vol. 19, no. 7, pp. 2693--2710, 2024, doi: 10.2166/wpt.2024.166.
+\bibitem{xeno} M. Xenochristou, C. Hutton, J. Hofman, and Z. Kapelan, ``Water demand forecasting accuracy and influencing factors at different spatial scales using a Gradient Boosting Machine, \emph{Water Resour. Res.}, vol. 56, Art. no. e2019WR026304, 2020, doi: 10.1029/2019WR026304.
+\bibitem{mahajan} K. S. Mahajan and C. R. S. Chidhananda, ``Sustainable Water Management: A Regression-Based Approach to Predicting Demand and Distribution for an Indian Geography, in \emph{Proc. 2024 8th Int. Conf. Computational System and Information Technology for Sustainable Solutions}, Bengaluru, India, Nov. 2024, pp. 974--979, doi: 10.1109/CSITSS64042.2024.10816753.
+\bibitem{rezaali} M. Rezaali, J. Quilty, and A. Karimi, ``Probabilistic Urban Water Demand Forecasting Using Wavelet-Based Machine Learning Models, \emph{J. Hydrol.}, vol. 600, Art. no. 126358, 2021, doi: 10.1016/j.jhydrol.2021.126358.
+\bibitem{papa} G. Papacharalampous and A. Langousis, ``Probabilistic Water Demand Forecasting Using Quantile Regression Algorithms, \emph{Water Resour. Res.}, vol. 58, no. 6, Art. no. e2021WR030216, 2022, doi: 10.1029/2021WR030216.
+\bibitem{iwakin} O. Iwakin and F. Moazeni, ``Improving Urban Water Demand Forecast Using Conformal Prediction-Based Hybrid Machine Learning Models, \emph{J. Water Process Eng.}, vol. 58, Art. no. 104721, 2024, doi: 10.1016/j.jwpe.2023.104721.
+\bibitem{zanfei} A. Zanfei, B. M. Brentan, A. Menapace, M. Righetti, and M. Herrera, ``Graph Convolutional Recurrent Neural Networks for Water Demand Forecasting, \emph{Water Resour. Res.}, vol. 58, no. 7, Art. no. e2022WR032299, 2022, doi: 10.1029/2022WR032299.
+\bibitem{wu} J. Wu, D. Ma, and W. Wang, ``Leakage identification in water distribution networks based on XGBoost algorithm, \emph{J. Water Resour. Plan. Manage.}, vol. 148, no. 3, Art. no. 04021107, 2022, doi: 10.1061/(ASCE)WR.1943-5452.0001523.
+\bibitem{nguyen} D. H. Nguyen, X. H. Le, J.-Y. Heo, and D.-H. Bae, ``Development of an extreme gradient boosting model integrated with evolutionary algorithms for hourly water level prediction, \emph{IEEE Access}, vol. 9, pp. 125853--125867, 2021, doi: 10.1109/ACCESS.2021.3111287.
+\bibitem{arsene} D. Arsene \emph{et al.}, ``Advanced strategies for monitoring water consumption patterns in households based on IoT and machine learning, \emph{Water}, vol. 14, no. 14, Art. no. 2187, 2022, doi: 10.3390/w14142187.
+\bibitem{tashman} L. J. Tashman, ``Out-of-sample tests of forecasting accuracy: An analysis and review, \emph{Int. J. Forecasting}, vol. 16, no. 4, pp. 437--450, 2000, doi: 10.1016/S0169-2070(00)00065-0.
+\bibitem{dataset} Course-supplied dataset, file \texttt{india\_water\_demand\_CSV.csv} (SHA-256 beginning \texttt{90e6899a}), Goa Institute of Management, n.d. Generation method, source inputs and reuse terms not documented.
+\end{thebibliography}
+\end{document}

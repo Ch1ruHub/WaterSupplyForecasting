@@ -1,0 +1,10 @@
+# Raw and cleaned data are not redistributed (reuse terms undocumented)
+data/*
+!data/README.md
+*.csv
+!outputs/*.csv
+__pycache__/
+.ipynb_checkpoints/
+*.aux
+*.log
+*.out

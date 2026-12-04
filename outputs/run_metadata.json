@@ -1,0 +1,163 @@
+{
+  "input_file": "india_water_demand_CSV.csv",
+  "input_sha256": "90e6899afd447e8bd71bbd5f08fe8b4ea7370c1e37ac6012c40cb9e8506ab570",
+  "all_rows": 76720,
+  "missing_target_rows": 312,
+  "labeled_rows": 76408,
+  "duplicate_ulb_date_rows": 0,
+  "unique_ulbs": 35,
+  "unique_states": 20,
+  "date_min": "2020-01-01",
+  "date_max": "2025-12-31",
+  "split_target_summary": {
+    "test": {
+      "count": 12715,
+      "mean": 732.4343,
+      "std": 1008.3088,
+      "min": 19.445,
+      "max": 12017.644
+    },
+    "train": {
+      "count": 50933,
+      "mean": 661.9086,
+      "std": 911.2498,
+      "min": 16.199,
+      "max": 10461.379
+    },
+    "validation": {
+      "count": 12760,
+      "mean": 711.9035,
+      "std": 980.713,
+      "min": 17.514,
+      "max": 10280.774
+    }
+  },
+  "run_timestamp_utc": "2026-10-31T14:51:59.631403+00:00",
+  "python": "3.12.14",
+  "pandas": "3.0.1",
+  "numpy": "2.5.4",
+  "scikit_learn": "1.9.1",
+  "matplotlib": "3.11.2",
+  "seed": 42,
+  "target_definition": "Daily treated water supplied to the distribution network at the bulk outlet meter (MLD); interpreted as a demand proxy.",
+  "forecast_setup": "Rolling one-day-ahead evaluation; lag features use only previous labeled observations from the same ULB.",
+  "feature_columns": [
+    "year",
+    "month",
+    "day_of_year",
+    "day_of_week_num",
+    "is_weekend",
+    "is_holiday",
+    "latitude",
+    "longitude",
+    "lag_1",
+    "lag_7",
+    "lag_28",
+    "rolling_mean_7",
+    "rolling_mean_28",
+    "doy_sin",
+    "doy_cos",
+    "dow_sin",
+    "dow_cos",
+    "ulb_name",
+    "state",
+    "region",
+    "climate_zone",
+    "festival_name"
+  ],
+  "models": {
+    "Linear Regression": "sklearn LinearRegression",
+    "Random Forest": "300 trees, min_samples_leaf=2, max_features=1.0, random_state=42",
+    "Gradient Boosting": "HistGradientBoostingRegressor, max_iter=300, learning_rate=0.05, max_leaf_nodes=31, l2_regularization=1.0, random_state=42",
+    "baselines": [
+      "Training-period mean",
+      "7-day seasonal naive; fallback to lag 1 then training mean"
+    ]
+  },
+  "selected_model_by_validation_mae": "Gradient Boosting",
+  "validation_metrics": [
+    {
+      "Model": "Gradient Boosting",
+      "n": 12760,
+      "MAE_MLD": 29.55615731919893,
+      "RMSE_MLD": 92.46759421504552,
+      "R2": 0.9911094365082714
+    },
+    {
+      "Model": "Random Forest",
+      "n": 12760,
+      "MAE_MLD": 30.23583726124724,
+      "RMSE_MLD": 92.99734220350845,
+      "R2": 0.991007276409972
+    },
+    {
+      "Model": "Linear Regression",
+      "n": 12760,
+      "MAE_MLD": 33.211590761757954,
+      "RMSE_MLD": 94.23153935400173,
+      "R2": 0.9907670019813181
+    },
+    {
+      "Model": "Seasonal naive (7-day lag)",
+      "n": 12760,
+      "MAE_MLD": 41.662268730407526,
+      "RMSE_MLD": 127.1122823705412,
+      "R2": 0.9831993840439396
+    },
+    {
+      "Model": "Training-mean baseline",
+      "n": 12760,
+      "MAE_MLD": 621.086765068239,
+      "RMSE_MLD": 981.9481205773081,
+      "R2": -0.002598977457563656
+    }
+  ],
+  "test_metrics": [
+    {
+      "Model": "Gradient Boosting",
+      "n": 12715,
+      "MAE_MLD": 32.987564728925165,
+      "RMSE_MLD": 100.00444324958893,
+      "R2": 0.990162479096755
+    },
+    {
+      "Model": "Random Forest",
+      "n": 12715,
+      "MAE_MLD": 33.20692111982729,
+      "RMSE_MLD": 99.46476229857853,
+      "R2": 0.990268370333971
+    },
+    {
+      "Model": "Linear Regression",
+      "n": 12715,
+      "MAE_MLD": 35.80917439979193,
+      "RMSE_MLD": 99.46922787270834,
+      "R2": 0.9902674964910501
+    },
+    {
+      "Model": "Seasonal naive (7-day lag)",
+      "n": 12715,
+      "MAE_MLD": 41.7706531324741,
+      "RMSE_MLD": 128.57463537771167,
+      "R2": 0.9837386095308711
+    },
+    {
+      "Model": "Training-mean baseline",
+      "n": 12715,
+      "MAE_MLD": 629.0457539125503,
+      "RMSE_MLD": 1010.7326445913151,
+      "R2": -0.004892629736880094
+    }
+  ],
+  "largest_target_check": {
+    "date": "2025-09-27",
+    "ULB": "Delhi",
+    "demand_mld": 12017.644,
+    "note": "Retained in primary test metrics; target conflicts with companion production/per-capita fields and needs source-log verification.",
+    "treated_water_production_mld": 5556.64,
+    "per_capita_supply_lpcd_recorded": 225.5,
+    "implied_lpcd_from_target": 557.2414977581702,
+    "demand_to_recorded_production_ratio": 2.1627537504679086
+  },
+  "note": "Dataset provenance and redistribution license were not in the supplied files. Confirm and document before public release."
+}
